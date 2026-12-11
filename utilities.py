@@ -350,12 +350,31 @@ def plot_class_combinations(df: pd.DataFrame, top_n: int = 10,
     if other_count > 0:
         top_counts.loc['Other'] = other_count
 
+    # Calculate percentages for the chart legend
+    percentages = top_counts / top_counts.sum() * 100
+
+    legend_labels = [
+        f'{label} ({percentage:.1f}%)'
+        for label, percentage in percentages.items()
+    ]
+
+    # Create the pie chart without overlapping slice labels
     ax = top_counts.plot.pie(
-        figsize=(12, 9),
-        autopct='%1.1f%%',
+        figsize=(14, 9),
+        labels=[''] * len(top_counts),
         startangle=90,
-        pctdistance=0.8,
-        ylabel=''
+        ylabel='',
+        wedgeprops={'edgecolor': 'white', 'linewidth': 1}
+    )
+
+    # Display class names and percentages beside the chart
+    ax.legend(
+        legend_labels,
+        title='Label Combinations',
+        loc='center left',
+        bbox_to_anchor=(1.02, 0.5),
+        fontsize=11,
+        frameon=False
     )
 
     ax.set_title('Distribution of Label Combinations')
