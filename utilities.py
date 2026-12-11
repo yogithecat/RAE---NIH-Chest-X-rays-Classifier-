@@ -15,40 +15,46 @@ def load_data():
         df : The loaded Pandas DataFrame.
     """
     df = pd.read_csv(c.DATA_CSV_PATH)
-    # There is an error in the reading where a column "Unnamed: 11" appears. Needs to be removed because all values are null
+
+    # Remove the extra column containing only null values
     df = df.drop(columns='Unnamed: 11', errors='ignore')
 
     return df
 
+
 def df_analysis(df: pd.DataFrame):
     """
-    Presents a basic overview of a dataframe.
+    Presents a basic overview of a DataFrame.
 
     Args:
-        df : Dataframe to be summarized.
+        df : DataFrame to be summarized.
     """
-    # overview
+    # Overview of columns, data types and missing values
     print(f'\n{list(df.columns)}')
     df.info()
     print(f'\nNull counts:\n{df.isnull().sum()}')
 
+    # Summarize numerical columns
     num_cols = df.select_dtypes(include='number')
     if not num_cols.empty:
         print(f"\n{df.describe(include='number')}")
 
+    # Summarize categorical columns
     obj_cols = df.select_dtypes(include='object')
     if not obj_cols.empty:
         print(f"\n{df.describe(include='object')}")
 
-    # get all unique disease combinations and their frequency
+    # Get all unique label combinations and their frequency
     with pd.option_context('display.max_rows', None):
         print(f"\nNumber of unique combinations: {df['Finding Labels'].nunique()}\n")
         print(df['Finding Labels'].value_counts().head(10).to_dict())
+
         # The top ten most common labels (including combinations): 'No Finding': 60361, 'Infiltration': 9547, 'Atelectasis': 4215, 'Effusion': 3955, 'Nodule': 2705, 'Pneumothorax': 2194, 'Mass': 2139, 'Effusion|Infiltration': 1603, 'Atelectasis|Infiltration': 1350, 'Consolidation': 1310
+
 
 def filter_classes(df: pd.DataFrame):
     """
-    Retain images whose individual disease labels are all
+    Retain images whose individual labels are all
     included in CLASSES_LIST, allowing multiple labels per image.
 
     Args:
@@ -59,6 +65,7 @@ def filter_classes(df: pd.DataFrame):
     """
     to_keep = set(c.CLASSES_LIST)
 
+    # Exclude images containing any label outside the selected classes
     df = df[df['Finding Labels'].apply(
         lambda labels: set(labels.split('|')).issubset(to_keep)
     )].copy()
@@ -68,7 +75,8 @@ def filter_classes(df: pd.DataFrame):
 
 def clean_dataframe(df: pd.DataFrame):
     """
-    Clean the DataFrame of duplicate entries and null values
+    Retain the selected features and clean the DataFrame
+    of duplicate entries and null values.
 
     Args:
         df : The DataFrame to clean.
@@ -76,28 +84,40 @@ def clean_dataframe(df: pd.DataFrame):
     Returns:
         df : The cleaned DataFrame.
     """
-    # drop duplicates, drop nulls
     num_r1 = df.shape[0]
 
+    # Retain selected features, drop duplicates and drop null values
     df = df[c.FEATURES_TO_USE].copy()
     df = df.drop_duplicates()
     df = df.dropna()
 
-    num_r2 =  df.shape[0]
+    num_r2 = df.shape[0]
 
     print(f'\n{num_r1 - num_r2} duplicate and na rows removed')
 
     return df
 
-# Load and preprocess X-ray images
+
 def preprocess_image(file_path, label):
     """
     Load, resize and normalize grayscale X-ray images.
+
+    Args:
+        file_path : Path to the X-ray image file.
+        label : Encoded disease labels associated with the image.
+
+    Returns:
+        image : The preprocessed image tensor.
+        label : The unchanged encoded disease labels.
     """
+    # Read the image and decode it as a single-channel grayscale image
     image = tf.io.read_file(file_path)
     image = tf.io.decode_png(image, channels=1)
 
+    # Normalize pixel values to the range [0, 1]
     image = tf.image.convert_image_dtype(image, tf.float32)
+
+    # Resize the image to the dimensions expected by the model
     image = tf.image.resize(
         image, c.IMAGE_SIZE, antialias=True
     )
@@ -109,10 +129,22 @@ def create_dataset(df: pd.DataFrame, file_map: dict,
                    mlb: MultiLabelBinarizer,
                    training: bool = False):
     """
-    Create a memory-efficient TensorFlow dataset.
+    Create a memory-efficient TensorFlow dataset that loads
+    and preprocesses images as they are needed.
+
+    Args:
+        df : DataFrame containing image filenames and finding labels.
+        file_map : Dictionary mapping image filenames to file paths.
+        mlb : MultiLabelBinarizer used to encode disease labels.
+        training : Whether the dataset is used for training.
+
+    Returns:
+        dataset : The batched and preprocessed TensorFlow dataset.
+        labels : Encoded disease labels in the original DataFrame order.
     """
     file_paths = []
 
+    # Locate each image using the filename-to-path mapping
     for idx in df['Image Index']:
         if idx not in file_map:
             raise FileNotFoundError(
@@ -121,13 +153,24 @@ def create_dataset(df: pd.DataFrame, file_map: dict,
 
         file_paths.append(str(file_map[idx]))
 
-    labels = df['Finding Labels'].str.split('|').tolist()
+    # Retain only disease labels predicted by the model.
+    # Encode No Finding as an all-zero disease vector.
+    labels = [
+        [label for label in finding.split('|')
+        if label in c.DISEASE_CLASSES]
+        for finding in df['Finding Labels']
+    ]
+
+    # Convert disease labels into multi-label binary vectors
     labels = mlb.transform(labels).astype(np.float32)
 
+    # Create a dataset containing image paths and encoded labels
     dataset = tf.data.Dataset.from_tensor_slices(
         (file_paths, labels)
     )
 
+    # Shuffle training data before loading images to reduce memory usage.
+    # Validation and testing data retain their original order.
     if training:
         dataset = dataset.shuffle(
             buffer_size=len(file_paths),
@@ -135,23 +178,33 @@ def create_dataset(df: pd.DataFrame, file_map: dict,
             reshuffle_each_iteration=True
         )
 
+    # Load and preprocess images in parallel
     dataset = dataset.map(
         preprocess_image,
         num_parallel_calls=tf.data.AUTOTUNE
     )
 
+    # Group images into batches and prepare upcoming batches in advance
     dataset = dataset.batch(c.MODEL_BATCH_SIZE)
     dataset = dataset.prefetch(tf.data.AUTOTUNE)
 
     return dataset, labels
 
 
-# split by patient to prevent data leakage
 def split_by_patient(df: pd.DataFrame):
     """
     Split data into training, validation and testing
-    datasets without overlapping patients.
+    DataFrames without overlapping patients.
+
+    Args:
+        df : DataFrame containing images and their associated patient IDs.
+
+    Returns:
+        train_df : Training DataFrame.
+        val_df : Validation DataFrame.
+        test_df : Testing DataFrame.
     """
+    # Separate training patients from validation and testing patients
     splitter = GroupShuffleSplit(
         n_splits=1,
         train_size=c.TRAIN_SIZE,
@@ -165,6 +218,7 @@ def split_by_patient(df: pd.DataFrame):
     train_df = df.iloc[train_idx]
     temp_df = df.iloc[temp_idx]
 
+    # Split the remaining patients into validation and testing groups
     splitter = GroupShuffleSplit(
         n_splits=1,
         test_size=c.TEST_SIZE / (c.VAL_SIZE + c.TEST_SIZE),
@@ -178,7 +232,7 @@ def split_by_patient(df: pd.DataFrame):
     val_df = temp_df.iloc[val_idx]
     test_df = temp_df.iloc[test_idx]
 
-    # Verify that no patients overlap
+    # Verify that no patients overlap to prevent data leakage
     train_patients = set(train_df['Patient ID'])
     val_patients = set(val_df['Patient ID'])
     test_patients = set(test_df['Patient ID'])
@@ -206,7 +260,6 @@ def get_train_test_split(df: pd.DataFrame):
         y_val : Encoded validation labels.
         y_test : Encoded testing labels.
     """
-
     train_df, val_df, test_df = split_by_patient(df)
 
     # Build a filename-to-path map
@@ -220,9 +273,10 @@ def get_train_test_split(df: pd.DataFrame):
 
     print(f'Image files found: {len(file_map)}')
 
-    # Initialize multi-label encoder
-    mlb = MultiLabelBinarizer(classes=c.CLASSES_LIST)
-    mlb.fit(train_df['Finding Labels'].str.split('|'))
+    # Initialize the encoder using only disease classes.
+    # Use the same class order across all three datasets.
+    mlb = MultiLabelBinarizer(classes=c.DISEASE_CLASSES)
+    mlb.fit([[]])
 
     # Create TensorFlow datasets
     train_ds, y_train = create_dataset(
@@ -248,26 +302,32 @@ def calculate_class_weights(y_train: np.ndarray):
     """
     Calculate positive class weights using training labels
     to address multi-label class imbalance.
+
+    Args:
+        y_train : Binary encoded training disease labels.
+
+    Returns:
+        weights : Positive class weights for each disease.
     """
+    # Count positive and negative examples for each disease
     positive_counts = y_train.sum(axis=0)
     negative_counts = len(y_train) - positive_counts
 
+    # Assign larger weights to diseases with fewer positive examples.
+    # Use a minimum denominator of 1 to prevent division by zero.
     weights = negative_counts / np.maximum(
         positive_counts, 1
     )
 
+    # Limit weights to prevent excessively large loss contributions
     weights = np.clip(weights, 1.0, 20.0)
 
     print('\nPositive class weights:')
 
-    for label, weight in zip(c.CLASSES_LIST, weights):
+    for label, weight in zip(c.DISEASE_CLASSES, weights):
         print(f'{label}: {weight:.2f}')
 
     return weights.astype(np.float32)
-
-
-
-
 
 
 def plot_class_combinations(df: pd.DataFrame, top_n: int = 10,
@@ -275,9 +335,15 @@ def plot_class_combinations(df: pd.DataFrame, top_n: int = 10,
     """
     Create a pie chart showing the most common label
     combinations and group remaining combinations as Other.
+
+    Args:
+        df : DataFrame containing finding labels.
+        top_n : Number of most frequent label combinations to display.
+        filename : Filename or path used to save the pie chart.
     """
     counts = df['Finding Labels'].value_counts()
 
+    # Separate the most common combinations from the remaining combinations
     top_counts = counts.head(top_n).copy()
     other_count = counts.iloc[top_n:].sum()
 
@@ -294,6 +360,7 @@ def plot_class_combinations(df: pd.DataFrame, top_n: int = 10,
 
     ax.set_title('Distribution of Label Combinations')
 
+    # Save and close the figure
     plt.tight_layout()
     plt.savefig(c.CURRENT_DIR / filename, dpi=300, bbox_inches='tight')
     plt.close()
@@ -301,13 +368,17 @@ def plot_class_combinations(df: pd.DataFrame, top_n: int = 10,
     print(f'\nPie chart saved as {filename}')
 
 
-
 def plot_class_distribution(df: pd.DataFrame,
                             filename: str = 'class_distribution.png'):
     """
     Plot individual label frequencies, including labels
     appearing in multi-label combinations.
+
+    Args:
+        df : DataFrame containing finding labels.
+        filename : Filename or path used to save the bar chart.
     """
+    # Separate combined labels and count each individual label
     counts = (
         df['Finding Labels']
         .str.split('|')
@@ -325,6 +396,7 @@ def plot_class_distribution(df: pd.DataFrame,
     ax.set_ylabel('Number of Images')
     ax.bar_label(ax.containers[0], fontsize=8)
 
+    # Format, save and close the figure
     plt.xticks(rotation=45, ha='right')
     plt.tight_layout()
     plt.savefig(c.CURRENT_DIR / filename, dpi=300, bbox_inches='tight')
