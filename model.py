@@ -167,6 +167,13 @@ class Model:
         model.summary()
         self.model = model
 
+    @classmethod
+    def from_keras_file(cls, filepath, image_size=c.IMAGE_SIZE,
+                        num_classes=len(c.DISEASE_CLASSES)):
+        instance = cls(image_size=image_size, num_classes=num_classes)
+        instance.model.load_weights(filepath)
+        return instance
+
     def train_model(self, train_ds, val_ds,
                     class_weights: np.ndarray):
         """

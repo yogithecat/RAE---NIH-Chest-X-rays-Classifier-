@@ -5,7 +5,7 @@ from sklearn.preprocessing import MultiLabelBinarizer
 from sklearn.model_selection import GroupShuffleSplit
 import pandas as pd
 import matplotlib.pyplot as plt
-
+import os
 
 def load_data():
     """
@@ -110,6 +110,10 @@ def preprocess_image(file_path, label):
         image : The preprocessed image tensor.
         label : The unchanged encoded disease labels.
     """
+    # Accept pathlib.Path / os.PathLike, str, or tf.Tensor
+    if not isinstance(file_path, (tf.Tensor, tf.RaggedTensor)):
+        file_path = os.fspath(file_path)
+
     # Read the image and decode it as a single-channel grayscale image
     image = tf.io.read_file(file_path)
     image = tf.io.decode_png(image, channels=1)

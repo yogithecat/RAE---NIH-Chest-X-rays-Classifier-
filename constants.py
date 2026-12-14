@@ -7,6 +7,8 @@ RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 ROOT_DIR = CURRENT_DIR.parent # one level up from the current directory
 
 IMAGES_PATH = CURRENT_DIR / "data" / "images" # the "images" folder contains subfolders "images_001", _002, _003, etc.
+IMAGES_DEMO_PATH = CURRENT_DIR / "demo_data"
+
 DATA_CSV_PATH = CURRENT_DIR / "data" / "Data_Entry_2017.csv"
 
 MODEL_SAVE_PATH = CURRENT_DIR / "best_model_v2.keras"
