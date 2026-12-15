@@ -18,6 +18,7 @@ ALL_IND_CLASSES_LIST = ['No Finding', 'Atelectasis', 'Consolidation', 'Infiltrat
 
 # Subset of the possible individual classes. For experimenting purposes
 CLASSES_LIST = ['No Finding', 'Infiltration', 'Atelectasis', 'Effusion', 'Nodule']
+CLASS_THRESHOLDS_PATH = CURRENT_DIR / "results_v2" / "classification_thresholds.csv"
 
 # Disease classes directly predicted by the model 
 DISEASE_CLASSES = [ 'Infiltration', 'Atelectasis', 'Effusion', 'Nodule' ]
