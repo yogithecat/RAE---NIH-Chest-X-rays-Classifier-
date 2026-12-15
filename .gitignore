@@ -3,3 +3,10 @@
 data/
 __pycache__/
 Project.code-workspace
+
+# Local training files
+.venv/
+venv/
+__pycache__/
+*.pyc
+data/
