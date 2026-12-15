@@ -8,7 +8,7 @@ The goal of this project is to develop a multi-label Convolutional Neural Networ
 
 ## Demonstration
 
-To see the project demonstration, open and run demo.ipynb in an editor of your choice. Alternatively, for better viewing you can render the .ipynb as a responsive webpage through the voila library. Once voila is installed, simply use the command ```voila [path to demo.ipynb]``` to render. In the demo users can run inference on 3 different prepared example x-rays or can choose to upload their own x-ray images for inference.
+To see the project demonstration, open and run demo.ipynb in an editor of your choice. Alternatively, for better viewing you can render the .ipynb as a responsive webpage through the Voilà library. After Voilà is installed with ```pip install voila```, simply use the command ```voila [path to demo.ipynb]``` to render. In the demo users can run inference on 3 different prepared example x-rays or can choose to upload their own x-ray images for inference.
 
 ## Dataset
 
