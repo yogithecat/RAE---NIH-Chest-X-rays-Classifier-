@@ -6,6 +6,10 @@ This project was developed for I 320D: Applied Machine Learning at the Universit
 
 The goal of this project is to develop a multi-label Convolutional Neural Network (CNN) capable of identifying selected pulmonary diseases from chest X-ray images. The model is intended to explore the potential of machine learning as a supplementary tool for medical image analysis.
 
+## Demonstration
+
+To see the project demonstration, open and run demo.ipynb in an editor of your choice. Alternatively, for better viewing you can render the .ipynb as a responsive webpage through the voila library. Once voila is installed, simply use the command ```voila [path to demo.ipynb]``` to render. In the demo users can run inference on 3 different prepared example x-rays or can choose to upload their own x-ray images for inference.
+
 ## Dataset
 
 The project uses the [NIH Chest X-Ray Dataset](https://www.kaggle.com/datasets/nih-chest-xrays/data), which contains 112,120 chest X-ray images from 30,805 patients.
